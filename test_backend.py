@@ -97,5 +97,38 @@ class GeminiTests(unittest.TestCase):
                 b.ai("fake", "test", [])
 
 
+
+class SelectionTests(unittest.TestCase):
+    def record(self, number, flag):
+        return dict(siren=str(number), nom_complet="Test", nature_juridique="5710",
+                    etat_administratif="A", activite_principale="79.12Z",
+                    categorie_entreprise="ETI", opposition_diffusion_commerciale=flag)
+
+    @patch.object(b.time, "sleep")
+    def test_skip_before_counting(self, sleep):
+        page=[self.record(532321916,True),self.record(100000001,None),
+              self.record(100000002,"False"),self.record(100000003,0),
+              self.record(100000004,False)]
+        stats={}
+        with patch.object(b,"api",return_value={"results":page}):
+            rows=b.companies(1,"79.12Z",lambda _:None,stats=stats)
+        self.assertEqual([r["SIREN"] for r in rows],["100000004"])
+        self.assertEqual(stats,dict(blocked=1,unknown=3,errors=0))
+
+    @patch.object(b.time, "sleep")
+    def test_next_page(self, sleep):
+        first=[self.record(100000000+i,True) for i in range(25)]
+        with patch.object(b,"api",side_effect=[{"results":first},{"results":[self.record(200000000,False)]}]) as api:
+            rows=b.companies(1,"79.12Z",lambda _:None)
+            self.assertIn("page=2",api.call_args.args[0])
+            self.assertEqual(rows[0]["SIREN"],"200000000")
+
+    @patch.object(b.time, "sleep")
+    def test_no_eligible(self, sleep):
+        r=self.record(532321916,None)
+        del r["opposition_diffusion_commerciale"]
+        with patch.object(b,"api",return_value={"results":[r]}):
+            self.assertEqual(b.companies(1,"79.12Z",lambda _:None),[])
+
 if __name__ == "__main__":
     unittest.main()
