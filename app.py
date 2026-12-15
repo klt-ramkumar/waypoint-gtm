@@ -49,6 +49,7 @@ else:
     else:
         sectors={'All travel & tourism':'All',**{v:k for k,v in backend.SECTORS.items()}}
         st.caption("1–5 companies per run · shared daily allowance · public evidence only" if full else "Live French register · no paid services · includes registration details only")
+        st.caption('Only companies with an explicit false objection flag qualify. Blocked and unknown records are skipped automatically.')
         with st.form('selection'+mode):
             left,mid,right=st.columns([3,1,1],vertical_alignment="bottom")
             sector=left.selectbox('Industry',list(sectors))
@@ -63,14 +64,23 @@ else:
                 stage='company research'
                 info.text(message)
             try:
-                rows=backend.companies(n,sectors[sector],info.text)
+                stats={}
+                rows=backend.companies(n,sectors[sector],info.text,stats=stats)
+                summary=(f"{len(rows)} of {n} eligible records found. Skipped {stats['blocked']} "
+                         f"with objections and {stats['unknown']} with unknown status.")
+                if len(rows)<n:
+                    summary+=' Some groups could not be filled within the search limit.'
+                if stats['errors']:
+                    summary+=' Some register requests failed.'
+                if not rows:
+                    raise Limit(summary+' No research allowance used.')
                 if full:
                     stage='database'
                     config=dict(settings,DATABASE_URL=database_url(settings['DATABASE_URL']))
                     rows=research(rows,config,progress)
                 stage='report generation'
                 st.session_state[mode]=backend.render(rows)
-                info.success(f'{len(rows)} of {n} requested records returned. Review the evidence before outreach.')
+                (info.success if len(rows)==n else info.warning)(summary+' Review the evidence before outreach.')
             except Limit as e:
                 info.warning(str(e))
             except Exception as exc:
