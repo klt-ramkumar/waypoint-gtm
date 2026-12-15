@@ -4,7 +4,7 @@
 
 [Open the live demo](https://waypoint-gtm.streamlit.app/) · **80** companies in the pilot · **51** assessed · **31** outreach drafts · **0** messages sent by Waypoint
 
-![Waypoint workflow. Find eligible companies, confirm a website, check evidence and score the task. Unconfirmed sites are deferred and unresolved flags require review. Only cleared drafts reach sales review.](docs/waypoint-workflow.svg)
+![Waypoint workflow. Find eligible companies, match the publisher, check evidence and score the task. Unconfirmed companies are skipped and unresolved flags require review. Only cleared drafts reach sales review.](docs/waypoint-workflow.svg)
 
 ## Architecture
 
@@ -21,7 +21,7 @@ flowchart LR
 
 ```
 
-**Gemini interprets the pages. Python checks the evidence and calculates priority. A person confirms the website and decides whether to use the draft.** Waypoint never sends outreach.
+**Gemini interprets the pages. Python checks the evidence and calculates priority. Python matches the legal publisher to the register. A person decides whether to use the draft.** Waypoint never sends outreach.
 
 ## Example · From a booking page to a sales question
 
@@ -42,16 +42,16 @@ This illustrative score measures how clearly the workflow is described. **Buying
 | --- | --- |
 | **Pilot** | Explore the saved 80-company dashboard immediately. No API keys needed. Of the 51 assessed companies, 31 have drafts and 20 are held for review. The other 29 await website verification. |
 | **Company lookup** | Fetch 1–80 eligible French company records without paid research or API keys. |
-| **Full research** | Request 1–5 companies, review candidate sites and investigate a confirmed domain. Requires configured provider keys and storage. |
+| **Full research** | Request 1–5 companies, automatically match publishers and investigate matched domains. Requires configured provider keys and storage. |
 
-For a first live run, choose **Full research → Travel agencies → 1 → Run Analysis**. Under **Choose a website to continue**, open the links and compare the legal name, address and nine-digit company identifier (SIREN) against the government record. Opening a link alone does not confirm it. Select the matching page under **Which website is official?** and click **Confirm and continue**. Leave it deferred if unsure.
+For a first live run, choose **Full research → Travel agencies → 1 → Run Analysis**. Waypoint skips uncertain matches and tries the next eligible record. The summary shows how many companies matched and how many were skipped. Expand **Registration & website match** to inspect the source.
 
 Use **Save a copy** to keep your reviewed report locally. Downloaded reports retain links. Continue research in the live app.
 
 ## How the research works
 
 - **Company selection.** The [French company search API](https://recherche-entreprises.api.gouv.fr/) supplies registration details. Both live modes require the commercial objection flag to be explicitly false. Missing, ambiguous and positive flags are skipped. The search checks up to five pages per industry and size group to fill the batch.
-- **Website evidence.** Exa finds candidate sites and searches the confirmed domain. Gemini classifies the customer task. Python checks that the quoted passage appears in the retrieved text. Reviewers should still inspect the source and confirm that the service belongs to the legal entity.
+- **Website evidence.** Exa searches for legal notices. Python looks for a publisher statement with the registered name and exact nine-digit SIREN, filters common directories and rejects conflicting domain matches in the results examined. Exa then searches the matched domain. This heuristic can miss genuine sites or accept misleading evidence. Gemini classifies the customer task. Python checks that the quoted passage appears in the retrieved text. Reviewers should still inspect the source and confirm that the service belongs to the legal entity.
 - **MCP checks.** Waypoint searches the [official registry](https://registry.modelcontextprotocol.io/) by keyword and checks public web results. A match needs publisher verification. An empty search cannot rule out an existing integration.
 - **Scoring.** Self-service earns 5 points, enquiry 3 and catalogue 2. A specific detail such as dates, price or availability adds 3 points, otherwise a general action adds 1. Multiply the total by 10/8. Missing required evidence or an unclassified service leaves the score blank. Company size never affects the score.
 - **Draft review.** Shared domains, uncertain regional scope, possible MCP matches or incomplete evidence can hold a draft. A run can legitimately produce zero pitches.
@@ -60,7 +60,7 @@ Use **Save a copy** to keep your reviewed report locally. Downloaded reports ret
 
 The pilot covers travel agencies, tour operators, passenger air transport and hotels in France. Sampling rotates across four industry codes (NAF) and four size groups. The microbusiness proxy uses SMEs with 1–9 employees.
 
-**Why does one company keep coming back?** Each new search starts from the same register results. A one-company request can repeatedly return the first eligible record. The daily cache saves repeat research costs, but it does not advance through the list.
+**Why does one company keep coming back?** Each new search starts from the same register results. A one-company request can repeatedly return the first eligible record with a matching website. The daily cache saves repeat research costs, but it does not advance through the list.
 
 Next steps are to remember the last result for each filter, skip previously reviewed SIRENs across runs and support larger batches with progress tracking.
 
@@ -88,15 +88,15 @@ Use a dedicated PostgreSQL database with permission to create tables. For local 
 
 ## Usage limits and storage
 
-Full research accepts 1–5 companies. All visitors share the daily limit. The database reserves a global daily company allowance before paid requests, including failed attempts. Each uncached eligible company uses up to four Exa searches and two model calls normally, plus up to two searches and two model calls for a failed follow-up retry. This bounds requests, not exact spend. Configure provider limits separately. Cached assessments are reused until UTC midnight. Old rows are removed on the next transaction. No personal notes enter the research cache.
+Full research accepts 1–5 companies. All visitors share the daily limit. The database reserves a global daily company allowance before paid requests, including failed attempts. Each run considers up to three additional eligible records beyond the requested count. Each uncached check consumes one daily slot even if no site matches. Unconfirmed records use up to two Exa searches and no Gemini calls. A matched company uses up to four Exa searches and two Gemini calls in total. Configure provider limits separately. Cached assessments are reused until UTC midnight. Old rows are removed on the next transaction. No personal notes enter the research cache.
 
-A reviewer can confirm one website per company per UTC day and retry an incomplete analysis once on that same URL. Successful results can be reused.
+The daily cache includes unconfirmed matches. A batch may return fewer companies than requested when the register, replacement allowance or daily quota runs out. Provider errors stop the run and preserve completed rows.
 
 ## Code and tests
 
 | File | Responsibility |
 | --- | --- |
-| [app.py](app.py) | Streamlit controls, website confirmation and report display |
+| [app.py](app.py) | Streamlit controls, automatic research and report display |
 | [backend.py](backend.py) | Company lookup, Exa and Gemini requests, MCP checks and report generation |
 | [score.py](score.py) | Evidence checks, scoring and review queues |
 | [limits.py](limits.py) | Daily reservations, cached results and retry limits |
