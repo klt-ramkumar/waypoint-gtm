@@ -1,4 +1,8 @@
-# Waypoint · MCP prospect research for French travel companies
+# Waypoint
+
+**Discover leads. Identify opportunities. Start conversations.**
+
+MCP prospect research for French travel companies
 
 **Which customer tasks could an AI assistant handle for a travel company?** Waypoint searches French company records, matches websites and checks what customers can do online. Sales teams get the supporting evidence, a proposed Model Context Protocol (MCP) use case and, when the checks pass, a draft they can review.
 
