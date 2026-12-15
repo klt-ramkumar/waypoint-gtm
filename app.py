@@ -1,8 +1,18 @@
 """Waypoint | France travel sales research."""
 import streamlit as st
 import streamlit.components.v1 as components
-import backend, limits, uuid
-from limits import Limit
+import importlib
+import uuid
+import backend
+import limits
+
+# Streamlit can rerun app.py with imports from the previous deployment.
+# Refresh only stale modules, in dependency order, before binding Limit.
+if not callable(getattr(backend, "publisher_site", None)):
+    importlib.reload(backend)
+if not callable(getattr(limits, "full_research", None)) or getattr(limits, "backend", None) is not backend:
+    importlib.reload(limits)
+Limit = limits.Limit
 
 st.set_page_config(page_title="Waypoint · France",page_icon="🧭",layout="wide")
 st.markdown('<style>.block-container{padding:3.8rem 2vw 0;max-width:1550px}iframe{border-radius:14px}</style>',unsafe_allow_html=True)
@@ -12,6 +22,8 @@ except FileNotFoundError:
     settings={}
 def database_url(value):
     # Accept a pasted Neon psql command as text only. Never run shell input.
+    if not isinstance(value, str):
+        raise Limit("DATABASE_URL must be a quoted connection string in Streamlit Secrets.")
     value=value.strip().removeprefix('psql ').strip().strip("'\"")
     if not value.startswith(('postgresql://','postgres://')) and not value.endswith('.db'):
         raise Limit('Check DATABASE_URL in Secrets. Copy the full postgresql:// connection string from Neon.')
@@ -68,9 +80,12 @@ else:
                 if full:
                     stage='database'
                     config=dict(settings,DATABASE_URL=database_url(settings['DATABASE_URL']))
+                    stage='research setup'
+                    if not callable(getattr(limits, 'full_research', None)) or not callable(getattr(backend, 'publisher_site', None)):
+                        raise Limit('Research modules are out of date. Reboot the Streamlit app to load the latest version.')
                     rows=limits.full_research(n,sectors[sector],config,progress,stats)
                     summary=(f"{len(rows)} of {n} websites matched. "
-                             f"Skipped {stats['skipped']} unconfirmed website(s). {stats['stop']} ")
+                             f"Unconfirmed websites skipped: {stats['skipped']}. {stats['stop']} ")
                 else:
                     rows=backend.companies(n,sectors[sector],info.text,stats=stats)
                     summary=f"{len(rows)} of {n} eligible records found. "
