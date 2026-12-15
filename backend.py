@@ -171,7 +171,14 @@ def search(key, q, domain=None):
     ]
 
 
-def ai(key, instruction, data):
+WORKFLOW = {field: {"type": "string"} for field in (
+    "quote", "Observed", "Business_opportunity", "Proposed_MCP_use",
+    "Potential_impact", "Test_metric")}
+WORKFLOW.update(index={"type": "integer"}, Service={"type":"string","enum":list(SERVICE)})
+PITCH = {"pitch": {"type": "string"}}
+
+
+def ai(key, instruction, data, fields=None):
     """Call Gemini with public evidence only. Reject partial or blocked results."""
     model = "gemini-3.1-flash-lite"
     prompt = (
@@ -187,6 +194,10 @@ def ai(key, instruction, data):
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
+    if fields:
+        body["generationConfig"]["responseJsonSchema"] = {
+            "type":"object", "properties": fields, "required": list(fields)
+        }
     response = api(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         body,
@@ -197,8 +208,14 @@ def ai(key, instruction, data):
         raise ValueError("Gemini did not return a complete result.")
     parts = candidates[0].get("content", {}).get("parts", [])
     result = json.loads("".join(p.get("text", "") for p in parts if not p.get("thought")))
+    if isinstance(result, list) and len(result) == 1:
+        result = result[0]
     if not isinstance(result, dict):
         raise ValueError("Expected a JSON object from Gemini.")
+    for field, spec in (fields or {}).items():
+        expected = int if spec["type"]=="integer" else str
+        if type(result.get(field)) is not expected:
+            raise ValueError("Incomplete fields in Gemini response.")
     return result
 
 
@@ -227,7 +244,7 @@ def candidate_sites(pages):
 
 
 def pending(r, pages, exa):
-    r["Review note"] = "Automatic verification could not confirm the website operator. Check the legal notice and registration number."
+    r["Review note"] = "Open the candidate links and compare the legal notice with the registration number. Confirm a website above this report to start research."
     r["Match status"] = "Awaiting website review"
     r["Candidates"] = candidate_sites(pages)
     try:
@@ -246,42 +263,17 @@ def inspect(r, exa, llm):
     pages = search(
         exa, f'{name} {r["HQ municipality"]} "{s}" mentions légales site officiel'
     )
-    r["Review note"] = (
-        "No first-party identity evidence with matching SIREN. Check manually."
-    )
-    matches = [
-        p
-        for p in pages
-        if re.search(r"(?<!\d)" + r"[\s.\-]*".join(s) + r"(?!\d)", p["text"])
-    ]
-    if not matches:
-        return pending(r, pages, exa)
-    r["Candidates"] = candidate_sites(pages)
-    choice = ai(
-        llm,
-        'Select the first-party legal notice naming the company as site operator. Reject directories, vendors, unrelated entities and uncertain matches. Return {"index": zero-based integer or -1}.',
-        [name, s, matches],
-    )
-    if choice.get("index") == -1:
-        return pending(r, pages, exa)
-    legal = pick(matches, choice["index"])
-    if not candidate_sites([legal]):
-        return pending(r, pages, exa)
-    r.pop("Candidates", None)
-    investigate(r, exa, llm, legal["url"])
+    # A SIREN anywhere on a page does not prove that the publisher is the operator.
+    pending(r, pages, exa)
 
 
-def investigate(r, exa, llm, selected_url, manual=False):
+def investigate(r, exa, llm, selected_url, manual=True):
     name = r["Company"]
     domain = host(selected_url)
-    r.update(
-        Website="https://" + domain + "/",
-        **{
-            "Evidence link": selected_url,
-            "Match status": "Confirmed by reviewer" if manual else "SIREN evidence",
-            "Review note": "Reviewer selected this website. SIREN match unverified." if manual else "Verify the operator and service scope.",
-        },
-    )
+    r.update(Website=selected_url, **{
+        "Evidence link": selected_url, "Match status": "Confirmed by reviewer",
+        "Review note": "Reviewer selected this website. SIREN match unverified.",
+    })
     services = search(
         exa, f"{name} réservation disponibilité tarifs dates devis offres", domain
     )
@@ -289,7 +281,7 @@ def investigate(r, exa, llm, selected_url, manual=False):
         ai(
             llm,
             "Classify a customer workflow from a first-party page. Return keys index (zero-based integer), quote (exact short verbatim service excerpt), Service (Self-service, Enquiry, Catalogue or Review), Observed (brief English fact), Business_opportunity, Proposed_MCP_use (read-only hypothesis), Potential_impact, Test_metric (all strings). Use Review and index -1 if ambiguous. Do not invent capabilities.",
-            services,
+            services, WORKFLOW,
         )
         if services
         else {}
@@ -373,15 +365,18 @@ def run(rows, exa, llm, log=print, *, selected=None):
             else:
                 if len(rows) != 1 or selected not in [c["url"] for c in candidate_sites(r.get("Candidates", []))]:
                     raise ValueError("Select one of the returned websites.")
-                r.pop("Candidates", None)
                 investigate(r, exa, llm, selected, manual=True)
+                r.pop("Candidates", None)
             if "Registry_result" in r:
                 ready.append(r)
                 continue
         except PermissionError:
             raise
         except Exception as e:
-            r["Review note"] = "Research incomplete. " + str(e)[:160]
+            if selected:
+                r["Review note"] = "The website was selected, but the service or MCP check failed. Retry above using the same link."
+            else:
+                r["Review note"] = "Website search failed. Try the search again later."
             log(r["Review note"])
         deferred.append(r)
     out = score(ready) if ready else []
@@ -398,6 +393,7 @@ def run(rows, exa, llm, log=print, *, selected=None):
                     k: r[k]
                     for k in ("Company", "Observed", "Proposed_MCP_use", "Source_quote")
                 },
+                PITCH,
             )["pitch"].strip()
             if not draft or len(draft) > 800:
                 raise ValueError("Invalid draft")
