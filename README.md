@@ -4,6 +4,8 @@
 
 [Open the live demo](https://waypoint-gtm.streamlit.app/) · **80** companies in the pilot · **51** assessed · **31** outreach drafts · **0** messages sent by Waypoint
 
+![Waypoint workflow. Find eligible companies, confirm a website, check evidence and score the task. Unconfirmed sites are deferred and unresolved flags require review. Only cleared drafts reach sales review.](docs/waypoint-workflow.svg)
+
 ## Architecture
 
 ```mermaid
@@ -21,22 +23,7 @@ flowchart LR
 
 **Gemini interprets the pages. Python checks the evidence and calculates priority. A person confirms the website and decides whether to use the draft.** Waypoint never sends outreach.
 
-## How a live search works
-
-```mermaid
-flowchart TD
-    A["Choose an industry and company count"] --> B["Filter French company records"]
-    B --> C["Find candidate websites with Exa"]
-    C --> D{"Reviewer confirms a site?"}
-    D -->|No| E["Keep deferred for later review"]
-    D -->|Yes| F["Identify a customer task and verify the quoted text"]
-    F --> G["Check the MCP Registry and public web"]
-    G --> H{"Enough evidence and no unresolved flags?"}
-    H -->|No| I["Show what needs checking"]
-    H -->|Yes| J["Show priority, proposed MCP use and draft for review"]
-```
-
-### Example · From a booking page to a sales question
+## Example · From a booking page to a sales question
 
 Imagine a hotel website lets travellers enter dates and see available rooms.
 
