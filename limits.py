@@ -85,12 +85,18 @@ def continue_review(rows, siren, url, settings, log):
         previous=get(key)
         if isinstance(previous,dict) and previous.get('Evidence link')==url:
             return check_shared([previous if x['SIREN']==siren else dict(x) for x in rows])
-        if previous:
-            raise Limit('A follow-up was already requested for this company today. Try again after midnight UTC.')
+        retry = isinstance(previous,dict) and previous.get("retry_url")==url
+        if previous and not retry:
+            raise Limit('Follow-up unavailable. Reuse the same selected link or try after midnight UTC.')
         put(key,1)
     item=backend.run([cached],settings['EXA_API_KEY'],settings['GEMINI_API_KEY'],log,selected=url)[0]
-    if item.get('Priority'):
-        with transaction(db) as (get,put):
-            if get(key)==1:
+    with transaction(db) as (get,put):
+        if get(key)==1:
+            if item.get("Priority"):
                 put(key,item)
+            elif not retry:
+                put(key,{"retry_url":url})
+            else:
+                item["Review note"]="Follow-up failed twice. Try again after midnight UTC."
+                item["Retry exhausted"]=True
     return check_shared([item if x['SIREN']==siren else dict(x) for x in rows])
