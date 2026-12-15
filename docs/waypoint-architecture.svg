@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="696" viewBox="0 0 1040 696" role="img" aria-labelledby="title"><title id="title">Waypoint full research architecture</title>
+<rect width="1040" height="696" rx="26" fill="#eff6f5"/>
+<path d="M26 0H1014Q1040 0 1040 26V128H0V26Q0 0 26 0" fill="#102e42"/>
+<circle cx="941" cy="68" r="44" fill="#ffd28c"/>
+<path d="M667 128L826 48 961 128" fill="#679d9e"/><path d="M780 71L826 48 866 72 826 60 817 69 810 63" fill="#f3faf9"/>
+<path d="M790 128L930 79 1040 115V128" fill="#23867e"/><path d="M894 128L1040 69V128" fill="#14535b"/>
+<path d="M637 97Q703 8 790 31" fill="none" stroke="#90d8cc" stroke-width="2.5" stroke-dasharray="6 7"/><path d="M780 14L822 34 776 45 787 32 808 33 787 28Z" fill="#fff"/>
+<g font-family="Arial, Liberation Sans, sans-serif" fill="#132f43"><text x="40" y="42" font-size="16" font-weight="700" fill="#92e2d2">WAYPOINT   /   ARCHITECTURE</text><text x="39" y="94" font-size="40" font-weight="700" fill="white">How Waypoint works</text><text x="32" y="174" font-size="17" font-weight="700" fill="#09685f">INTERFACE AND STORAGE</text>
+<text x="364" y="174" font-size="17" font-weight="700" fill="#09685f">APPLICATION</text>
+<text x="706" y="174" font-size="17" font-weight="700" fill="#09685f">EXTERNAL SERVICES</text>
+<rect x="32" y="198" width="264" height="188" rx="16" fill="#ffffff" stroke="#c9dfdd" stroke-width="1.5"/>
+<text x="52" y="240" font-size="26" font-weight="700" fill="#102e42">Streamlit</text>
+<text x="52" y="278" font-size="20" font-weight="400" fill="#385366">Choose an industry</text>
+<text x="52" y="305" font-size="20" font-weight="400" fill="#385366">and company count.</text>
+<text x="52" y="348" font-size="19" font-weight="700" fill="#09685f">Review the HTML report.</text>
+<rect x="32" y="441" width="264" height="172" rx="16" fill="#d7f1e9" stroke="#c9dfdd" stroke-width="1.5"/>
+<text x="52" y="484" font-size="24" font-weight="700" fill="#102e42">Neon PostgreSQL</text>
+<text x="52" y="522" font-size="20" font-weight="400" fill="#385366">Reserve daily checks.</text>
+<text x="52" y="550" font-size="20" font-weight="400" fill="#385366">Cache matches and</text>
+<text x="52" y="577" font-size="20" font-weight="400" fill="#385366">skips until UTC midnight.</text>
+<rect x="364" y="198" width="274" height="415" rx="16" fill="#113c4b" stroke="#113c4b" stroke-width="1.5"/>
+<text x="386" y="242" font-size="26" font-weight="700" fill="#ffffff">Python backend</text>
+<text x="386" y="296" font-size="15" font-weight="700" fill="#ffd28c">01</text>
+<text x="416" y="296" font-size="19" font-weight="400" fill="#ffffff">Filter register records</text>
+<text x="386" y="344" font-size="15" font-weight="700" fill="#ffd28c">02</text>
+<text x="416" y="344" font-size="19" font-weight="400" fill="#ffffff">Match the publisher</text>
+<text x="386" y="392" font-size="15" font-weight="700" fill="#ffd28c">03</text>
+<text x="416" y="392" font-size="19" font-weight="400" fill="#ffffff">Check source quotes</text>
+<text x="386" y="440" font-size="15" font-weight="700" fill="#ffd28c">04</text>
+<text x="416" y="440" font-size="19" font-weight="400" fill="#ffffff">Check MCP evidence</text>
+<text x="386" y="488" font-size="15" font-weight="700" fill="#ffd28c">05</text>
+<text x="416" y="488" font-size="19" font-weight="400" fill="#ffffff">Score customer tasks</text>
+<text x="386" y="536" font-size="15" font-weight="700" fill="#ffd28c">06</text>
+<text x="416" y="536" font-size="19" font-weight="400" fill="#ffffff">Apply draft rules</text>
+<text x="386" y="581" font-size="20" font-weight="700" fill="#9bede0">Generate the report</text>
+<rect x="706" y="198" width="302" height="91" rx="16" fill="#ffffff" stroke="#c9dfdd" stroke-width="1.5"/>
+<text x="726" y="235" font-size="23" font-weight="700" fill="#102e42">French register API</text>
+<text x="726" y="265" font-size="19" font-weight="400" fill="#385366">Company details and flags</text>
+<path d="M647 243h50m-7 -6 7 6 -7 6M654 237l-7 6 7 6" fill="none" stroke="#24897e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="706" y="306" width="302" height="91" rx="16" fill="#ffffff" stroke="#c9dfdd" stroke-width="1.5"/>
+<text x="726" y="343" font-size="23" font-weight="700" fill="#102e42">Exa Search</text>
+<text x="726" y="373" font-size="19" font-weight="400" fill="#385366">Legal and service pages</text>
+<path d="M647 351h50m-7 -6 7 6 -7 6M654 345l-7 6 7 6" fill="none" stroke="#24897e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="706" y="414" width="302" height="91" rx="16" fill="#ffffff" stroke="#c9dfdd" stroke-width="1.5"/>
+<text x="726" y="451" font-size="23" font-weight="700" fill="#102e42">Gemini</text>
+<text x="726" y="481" font-size="19" font-weight="400" fill="#385366">Task analysis and drafts</text>
+<path d="M647 459h50m-7 -6 7 6 -7 6M654 453l-7 6 7 6" fill="none" stroke="#24897e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="706" y="522" width="302" height="91" rx="16" fill="#ffffff" stroke="#c9dfdd" stroke-width="1.5"/>
+<text x="726" y="559" font-size="23" font-weight="700" fill="#102e42">MCP Registry</text>
+<text x="726" y="589" font-size="19" font-weight="400" fill="#385366">Public server listings</text>
+<path d="M647 567h50m-7 -6 7 6 -7 6M654 561l-7 6 7 6" fill="none" stroke="#24897e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M305 291h50m-7 -6 7 6 -7 6M312 285l-7 6 7 6" fill="none" stroke="#24897e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M305 526h50m-7 -6 7 6 -7 6M312 520l-7 6 7 6" fill="none" stroke="#24897e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="32" y="662" font-size="20" font-weight="700" fill="#09685f">People review the evidence and decide whether to send a message. Waypoint sends no outreach.</text>
+</g></svg>
