@@ -53,12 +53,44 @@ def research(rows,settings,log):
         fresh=backend.run(todo,settings['EXA_API_KEY'],settings['GEMINI_API_KEY'],log)
         with transaction(db) as (_,put):
             for r in fresh:
-                if r.get('Priority'):
+                if r.get('Priority') or r.get('Candidates'):
                     put(cachekey(r),r)
         result+=fresh
+    return check_shared(result)
+
+def check_shared(result):
     # A cached company may now share a site with another company in this batch.
     sites=[backend.host(r['Website']) for r in result if r.get('Website')]
     for r in result:
         if r.get('Draft_pitch') and sites.count(backend.host(r['Website']))>1:
             r.update(Priority='Verify',Draft_pitch='',Next='Check shared website ownership.')
     return result
+
+
+def continue_review(rows, siren, url, settings, log):
+    # Only a stored, eligible candidate may trigger the remaining provider calls.
+    row = next((r for r in rows if r['SIREN']==siren), None)
+    if not row or row.get('Priority') or row.get('Commercial dissemination objection')!='False':
+        raise Limit('Select an eligible company awaiting review.')
+    db=settings['DATABASE_URL']
+    with transaction(db) as (get,put):
+        cached=get('company-'+siren+'-False')
+        if not cached or cached.get('Commercial dissemination objection')!='False':
+            raise Limit('This result expired. Run the search again.')
+        if url not in [x['url'] for x in backend.candidate_sites(cached.get('Candidates',[]))]:
+            raise Limit('Select a website from this company’s current search results.')
+        # One follow-up per company per UTC day. Do not publish a visitor’s
+        # website choice to other sessions as an official identity match.
+        key='followup-'+siren
+        previous=get(key)
+        if isinstance(previous,dict) and previous.get('Evidence link')==url:
+            return check_shared([previous if x['SIREN']==siren else dict(x) for x in rows])
+        if previous:
+            raise Limit('A follow-up was already requested for this company today. Try again after midnight UTC.')
+        put(key,1)
+    item=backend.run([cached],settings['EXA_API_KEY'],settings['GEMINI_API_KEY'],log,selected=url)[0]
+    if item.get('Priority'):
+        with transaction(db) as (get,put):
+            if get(key)==1:
+                put(key,item)
+    return check_shared([item if x['SIREN']==siren else dict(x) for x in rows])
