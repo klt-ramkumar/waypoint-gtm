@@ -1,6 +1,6 @@
 """Transactional daily quotas. Use a persistent Postgres database in production."""
 from contextlib import contextmanager
-import datetime, hashlib, json, sqlite3
+import datetime, json, sqlite3
 import backend
 
 class Limit(Exception):
@@ -33,17 +33,13 @@ def transaction(db):
     finally:
         conn.close()
 
-def research(rows,visitor,settings,log):
+def research(rows,settings,log):
     if not 1<=len(rows)<=5:
         raise Limit('Select between one and five companies.')
     db=settings['DATABASE_URL']
-    tag='user-'+hashlib.sha256((settings['VISITOR_SALT']+visitor).encode()).hexdigest()
     def cachekey(r):
         return 'company-'+r['SIREN']+'-'+r['Commercial dissemination objection']
     with transaction(db) as (get,put):
-        count=get(tag) or 0
-        if count>=3:
-            raise Limit('Three runs used for this network today. Try the pilot or return after midnight UTC.')
         cached=[get(cachekey(r)) for r in rows]
         todo=[r for r,c in zip(rows,cached) if not c]
         charge=sum(r['Commercial dissemination objection']=='False' for r in todo)
@@ -51,7 +47,6 @@ def research(rows,visitor,settings,log):
         if charge and used+charge>int(settings.get('DAILY_COMPANIES',10)):
             raise Limit('Daily research allowance reached. Try a smaller selection or the pilot.')
         put('companies',used+charge)
-        put(tag,count+1)
     result=[r for r in cached if r]
     log(f'{len(result)} cached · {len(todo)} new')
     if todo:
