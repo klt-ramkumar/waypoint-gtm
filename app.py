@@ -8,9 +8,9 @@ import limits
 
 # Streamlit can rerun app.py with imports from the previous deployment.
 # Refresh only stale modules, in dependency order, before binding Limit.
-if not callable(getattr(backend, "publisher_site", None)):
+if not callable(getattr(backend, "website_match", None)):
     importlib.reload(backend)
-if not callable(getattr(limits, "full_research", None)) or getattr(limits, "backend", None) is not backend:
+if not callable(getattr(limits, "daily_limit", None)) or getattr(limits, "backend", None) is not backend:
     importlib.reload(limits)
 Limit = limits.Limit
 
@@ -60,7 +60,7 @@ else:
         st.info("Full research needs the Exa key, Gemini key and database URL. Try Company lookup for live French register data or Pilot for 80 sample records.")
     else:
         sectors={'All travel & tourism':'All',**{v:k for k,v in backend.SECTORS.items()}}
-        st.caption("Automatic website checks · Unconfirmed companies are skipped. Up to 3 extra candidates per run. Each new check uses daily allowance." if full else "Live French register · no paid services · includes registration details only")
+        st.caption(f"High-confidence website matches only · Up to 3 replacements per run · {limits.daily_limit(settings)} new checks per day across all visitors. Resets at 00:00 UTC." if full else "Live French register · no paid services · includes registration details only")
         st.caption('Only companies with an explicit false objection flag qualify. Blocked and unknown records are skipped automatically.')
         with st.form('selection'+mode):
             left,mid,right=st.columns([3,1,1],vertical_alignment="bottom")
@@ -108,3 +108,4 @@ if html:
     components.html(html,height=1020,scrolling=True)
     st.download_button("Download original report",html,"Waypoint.html","text/html")
     st.caption("Use Save a copy inside the dashboard to keep edited pitches and review decisions. No email is sent.")
+
