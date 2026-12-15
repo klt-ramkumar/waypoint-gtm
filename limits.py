@@ -38,7 +38,7 @@ def research(rows,settings,log):
         raise Limit('Select between one and five companies.')
     db=settings['DATABASE_URL']
     def cachekey(r):
-        return 'company-'+r['SIREN']+'-'+r['Commercial dissemination objection']
+        return 'publisher-v1-'+r['SIREN']+'-'+r['Commercial dissemination objection']
     with transaction(db) as (get,put):
         cached=[get(cachekey(r)) for r in rows]
         todo=[r for r,c in zip(rows,cached) if not c]
@@ -53,7 +53,7 @@ def research(rows,settings,log):
         fresh=backend.run(todo,settings['EXA_API_KEY'],settings['GEMINI_API_KEY'],log)
         with transaction(db) as (_,put):
             for r in fresh:
-                if r.get('Priority') or r.get('Candidates'):
+                if r.get('Priority') or r.get('Match status') == 'Unconfirmed':
                     put(cachekey(r),r)
         result+=fresh
     return check_shared(result)
@@ -67,36 +67,32 @@ def check_shared(result):
     return result
 
 
-def continue_review(rows, siren, url, settings, log):
-    # Only a stored, eligible candidate may trigger the remaining provider calls.
-    row = next((r for r in rows if r['SIREN']==siren), None)
-    if not row or row.get('Priority') or row.get('Commercial dissemination objection')!='False':
-        raise Limit('Select an eligible company awaiting review.')
-    db=settings['DATABASE_URL']
-    with transaction(db) as (get,put):
-        cached=get('company-'+siren+'-False')
-        if not cached or cached.get('Commercial dissemination objection')!='False':
-            raise Limit('This result expired. Run the search again.')
-        if url not in [x['url'] for x in backend.candidate_sites(cached.get('Candidates',[]))]:
-            raise Limit('Select a website from this company’s current search results.')
-        # One follow-up per company per UTC day. Do not publish a visitor’s
-        # website choice to other sessions as an official identity match.
-        key='followup-'+siren
-        previous=get(key)
-        if isinstance(previous,dict) and previous.get('Evidence link')==url:
-            return check_shared([previous if x['SIREN']==siren else dict(x) for x in rows])
-        retry = isinstance(previous,dict) and previous.get("retry_url")==url
-        if previous and not retry:
-            raise Limit('Follow-up unavailable. Reuse the same selected link or try after midnight UTC.')
-        put(key,1)
-    item=backend.run([cached],settings['EXA_API_KEY'],settings['GEMINI_API_KEY'],log,selected=url)[0]
-    with transaction(db) as (get,put):
-        if get(key)==1:
-            if item.get("Priority"):
-                put(key,item)
-            elif not retry:
-                put(key,{"retry_url":url})
-            else:
-                item["Review note"]="Follow-up failed twice. Try again after midnight UTC."
-                item["Retry exhausted"]=True
-    return check_shared([item if x['SIREN']==siren else dict(x) for x in rows])
+
+def full_research(n, sector, settings, log, stats):
+    if not 1 <= n <= 5:
+        raise Limit("Select between one and five companies.")
+    stats.update(skipped=0, stop="", attempted=0)
+    def assess(row):
+        if stats["attempted"] >= n + 3:
+            stats["stop"] = "Replacement limit reached."
+            return None
+        stats["attempted"] += 1
+        log("Checking publisher · " + row["Company"])
+        try:
+            result = research([row], settings, log)[0]
+        except Limit as e:
+            stats["stop"] = str(e)
+            return None
+        except (RuntimeError, ValueError, KeyError, PermissionError, TimeoutError) as e:
+            stats["stop"] = ("Provider access denied. Check keys and credits." if isinstance(e,PermissionError)
+                             else "Research provider error. Retry later.")
+            return None
+        if result.get("Match status") == "Unconfirmed":
+            stats["skipped"] += 1
+            log("No clear publisher match. Trying the next company.")
+            if stats["attempted"] == n + 3:
+                stats["stop"] = "Replacement limit reached."
+            return None
+        return result
+    rows = backend.companies(n, sector, log, stats=stats, assess=assess)
+    return check_shared(rows)
