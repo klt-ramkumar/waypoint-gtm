@@ -5,7 +5,7 @@ from test_backend import sample,simulate
 class TestLimits(unittest.TestCase):
     def test_quota(self):
         with tempfile.TemporaryDirectory() as d:
-            config=dict(VISITOR_SALT='test',DATABASE_URL=d+'/test.db',DAILY_COMPANIES=1,EXA_API_KEY='x',OPENAI_API_KEY='y')
+            config=dict(VISITOR_SALT='test',DATABASE_URL=d+'/test.db',DAILY_COMPANIES=1,EXA_API_KEY='x',GEMINI_API_KEY='y')
             def analyze(rows,visitor='one'):
                 return research(rows,visitor,config,lambda _:None)
             with patch('backend.run',return_value=[simulate()[0]]) as mock:
