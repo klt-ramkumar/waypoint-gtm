@@ -29,6 +29,7 @@ def simulate(matches=None, quote="Select your dates"):
         "search",
         side_effect=[
 
+            [dict(url="https://example.org/legal",text="Mentions légales. Site édité par Example Tours SAS. RCS Nice 123 456 789")],
             [{"url": "https://example.org/book", "text": "Select your dates"}],
             [],
         ],
@@ -49,11 +50,7 @@ def simulate(matches=None, quote="Select your dates"):
             {"pitch": "Could we help?"},
         ],
     ):
-        url="https://example.org/legal"
-        rows[0]["Candidates"]=[{"url":url}]
-        return (b.run(rows[:1], "fake", "fake", lambda x: None, selected=url)
-                +b.run(rows[1:], "fake","fake",lambda x:None))
-
+        return b.run(rows,"fake","fake",lambda _:None)
 
 class Tests(unittest.TestCase):
     def test_draft(self):
@@ -79,10 +76,10 @@ class Tests(unittest.TestCase):
 
 
 class GeminiTests(unittest.TestCase):
-    def test_wait_even_when_number_matches(self):
+    def test_number_alone_is_insufficient(self):
         with patch.object(b,"search",return_value=[dict(url="https://example.org/legal",text="123 456 789")]),patch.object(b,"ai") as ai:
             result=b.run([sample()],"x","y",lambda _:None)[0]
-            self.assertTrue(result["Candidates"])
+            self.assertEqual(result["Match status"],"Unconfirmed")
             ai.assert_not_called()
 
     def test_one_element_array(self):
