@@ -62,11 +62,10 @@ function render(){
  const a=st(r),can=allowed(r),assessed=!!r.Priority;
  const tabs=assessed?['Opportunity','Evidence & score','Review notes']:['Website check'];
  let body='';
- if(!assessed)body=`<h3>${r['Match status']==='Confirmed by reviewer'?'Website selected · research incomplete':r.Candidates?.length?'Choose a website above the report':'Website verification deferred'}</h3><p>${esc(r['Review note'])}</p><p class="warn">No score or pitch generated.</p>`+
- (r.Candidates?.length ? `<h3>Candidate websites</h3><p>Unverified links. Use the live review panel above the report to confirm a site.</p>${r.Candidates.map((c,i)=>`<p>${link(c.url,(i+1)+'. '+c.domain)}<br>${esc(c.title)}</p>`).join('')}` : '');
+ if(!assessed)body=`<h3>Company lookup</h3><p>${esc(r['Review note'])}</p>`;
  else if(tab===0){
  body=`<div class="row"><h3>${esc(r.Business_opportunity)}</h3><span class="pill">${esc(r.Service)}</span></div>
- ${r['Match status']==='Confirmed by reviewer'?'<p class="warn">Website confirmed by reviewer · SIREN match unverified</p>':''}
+ ${r['Match status']==='Automatic publisher match'?'<p>Automatic website match · Publisher name and SIREN matched</p>':''}
  <p class="muted">Observed · ${esc(r.Observed)} &nbsp;${link(r.Service_evidence,'Source')}</p>
  <div class="pair">${box('Proposed MCP use',r.Proposed_MCP_use)}${box('Possible benefit',r.Potential_impact)}</div>
  <p><b>Measure</b> &nbsp;${esc(r.Test_metric)}</p>
@@ -93,7 +92,7 @@ function render(){
  <label>Company feedback<textarea id="feedback" class="note">${esc(a.feedback)}</textarea></label><p>Feedback stays separate from the public findings.</p>`:''}
  <button data-tab="0">Back to opportunity</button>`
  }
- p.innerHTML=`<div class="hero">${art}<div><div class="kicker">${esc(r.Industry)} · ${esc(r.Priority||'Deferred')}</div><h2>${esc(title(r))}</h2><p>${esc(r.Company)} · ${esc(r['Pilot group'])} · ${r.SIREN}</p>${link(r.Website,assessed||r['Match status']==='Confirmed by reviewer'?'Website':'Candidate site')} &nbsp; ${assessed&&r.Previous_score?'<b>'+score(r)+'/10</b> research score':''}</div></div>
+ p.innerHTML=`<div class="hero">${art}<div><div class="kicker">${esc(r.Industry)} · ${esc(r.Priority||'Deferred')}</div><h2>${esc(title(r))}</h2><p>${esc(r.Company)} · ${esc(r['Pilot group'])} · ${r.SIREN}</p>${link(r.Website,assessed?'Website':'Candidate site')} &nbsp; ${assessed&&r.Previous_score?'<b>'+score(r)+'/10</b> research score':''}</div></div>
  <nav>${tabs.map((t,i)=>`<button class="${i===tab?'active':''}" data-tab="${i}">${t}</button>`).join('')}</nav>
  <div class="content">${body}</div><div class="foot"><details style="margin:0"><summary>Registration & website match</summary><p>${esc(r['Match status'])} · ${esc(r['Review note'])}</p><p>NAF ${r.NAF} · ${esc(r['HQ municipality'])} · Official category ${esc(r['Official category'])} · Legal unit employees ${esc(r['Legal unit employees'])}</p>${link(r['Government source'],'Government record')} &nbsp; ${link(r['Evidence link'],'Identity evidence')}</details></div>`;
  const set=change=>{edits[r.SIREN]={...st(r),...change,updated:new Date().toISOString()};save();stats()};
