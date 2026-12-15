@@ -76,5 +76,26 @@ class Tests(unittest.TestCase):
             )
 
 
+class GeminiTests(unittest.TestCase):
+    def test_request(self):
+        candidate = {"finishReason": "STOP", "content": {"parts": [
+            {"thought": True, "text": "skip"},
+            {"text": '{"index": 0}'}
+        ]}}
+        with patch.object(b, "api", return_value={"candidates": [candidate]}) as call:
+            self.assertEqual(b.ai("fake-secret", "Select an index", ["source"]), {"index": 0})
+            url, body, headers = call.call_args.args
+            self.assertTrue(url.endswith("gemini-3.1-flash-lite:generateContent"))
+            self.assertNotIn("fake-secret", url + str(body))
+            self.assertEqual(headers["x-goog-api-key"], "fake-secret")
+            self.assertEqual(body["generationConfig"]["responseMimeType"], "application/json")
+
+    def test_reject_incomplete_or_invalid(self):
+        for result in [{}, {"candidates": [{"finishReason": "MAX_TOKENS"}]},
+                       {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "[]"}]}}]}]:
+            with patch.object(b, "api", return_value=result), self.assertRaises(ValueError):
+                b.ai("fake", "test", [])
+
+
 if __name__ == "__main__":
     unittest.main()
