@@ -33,19 +33,26 @@ def transaction(db):
     finally:
         conn.close()
 
+def daily_limit(settings):
+    # The hosted prototype previously used DAILY_COMPANIES=10.
+    # Migrate that preset while keeping custom limits and an explicit override.
+    legacy = int(settings.get("DAILY_COMPANIES", 30))
+    return max(0, int(settings.get("DAILY_RESEARCH_LIMIT", 30 if legacy == 10 else legacy)))
+
+
 def research(rows,settings,log):
     if not 1<=len(rows)<=5:
         raise Limit('Select between one and five companies.')
     db=settings['DATABASE_URL']
     def cachekey(r):
-        return 'publisher-v1-'+r['SIREN']+'-'+r['Commercial dissemination objection']
+        return 'publisher-v2-'+r['SIREN']+'-'+r['Commercial dissemination objection']
     with transaction(db) as (get,put):
         cached=[get(cachekey(r)) for r in rows]
         todo=[r for r,c in zip(rows,cached) if not c]
         charge=sum(r['Commercial dissemination objection']=='False' for r in todo)
         used=get('companies') or 0
-        if charge and used+charge>int(settings.get('DAILY_COMPANIES',10)):
-            raise Limit('Daily research allowance reached. Try a smaller selection or the pilot.')
+        if charge and used+charge>daily_limit(settings):
+            raise Limit('Daily research allowance reached. Resets at 00:00 UTC. The saved pilot is still available.')
         put('companies',used+charge)
     result=[r for r in cached if r]
     log(f'{len(result)} cached · {len(todo)} new')
