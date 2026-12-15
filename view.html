@@ -65,7 +65,7 @@ function render(){
  if(!assessed)body=`<h3>Company lookup</h3><p>${esc(r['Review note'])}</p>`;
  else if(tab===0){
  body=`<div class="row"><h3>${esc(r.Business_opportunity)}</h3><span class="pill">${esc(r.Service)}</span></div>
- ${r['Match status']==='Automatic publisher match'?'<p>Automatic website match · Publisher name and SIREN matched</p>':''}
+ ${r['Match status']==='Automatic publisher match'?'<p>High-confidence website match · See Registration &amp; website match for evidence</p>':''}
  <p class="muted">Observed · ${esc(r.Observed)} &nbsp;${link(r.Service_evidence,'Source')}</p>
  <div class="pair">${box('Proposed MCP use',r.Proposed_MCP_use)}${box('Possible benefit',r.Potential_impact)}</div>
  <p><b>Measure</b> &nbsp;${esc(r.Test_metric)}</p>
