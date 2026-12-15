@@ -56,7 +56,10 @@ def api(url, body=None, headers=None):
             time.sleep(2**attempt)
 
 
-def companies(n, sector="All", log=print):
+def companies(n, sector="All", log=print, *, stats=None):
+    if stats is None:
+        stats = {}
+    stats.update(blocked=0, unknown=0, errors=0)
     codes = list(SECTORS) if sector == "All" else [sector]
     if not 1 <= n <= 80 or any(c not in SECTORS for c in codes):
         raise ValueError("Choose a listed industry and 1–80 companies.")
@@ -86,10 +89,11 @@ def companies(n, sector="All", log=print):
                     "results"
                 ]
             except (RuntimeError, KeyError) as e:
+                stats["errors"] += 1
                 log(str(e))
                 break
             for x in result:
-                s = x["siren"]
+                s = x.get("siren") or ""
                 t = x.get("tranche_effectif_salarie")
                 if (
                     s in seen
@@ -105,7 +109,13 @@ def companies(n, sector="All", log=print):
                     continue
                 if GROUPS[g] and t not in GROUPS[g].split(","):
                     continue
-                flag = str(x.get("opposition_diffusion_commerciale"))
+                seen.add(s)
+                objection = x.get("opposition_diffusion_commerciale")
+                # Only the literal Boolean false qualifies. Never spend a slot on an unknown.
+                if objection is not False:
+                    stats["blocked" if objection is True else "unknown"] += 1
+                    continue
+                flag = "False"
                 rows.append(
                     {
                         "Company": x["nom_complet"],
@@ -127,7 +137,6 @@ def companies(n, sector="All", log=print):
                         "Website": "",
                     }
                 )
-                seen.add(s)
                 need -= 1
                 if not need:
                     break
@@ -135,10 +144,8 @@ def companies(n, sector="All", log=print):
                 break
         if need:
             log(f"Shortfall · {c} {g} · {need}")
-    if not rows:
-        raise RuntimeError(
-            "No valid company records. Check the register connection and filters."
-        )
+    if not rows and stats["errors"]:
+        raise RuntimeError("Register lookup incomplete. Try again later.")
     return rows
 
 
