@@ -62,3 +62,31 @@ class TestLimits(unittest.TestCase):
                 self.assertEqual(stats['skipped'],count)
                 self.assertTrue(stats['stop'])
                 self.assertEqual(search.call_count,2*count)
+
+    def test_confidence(self):
+        from backend import website_match
+        row=sample()
+        def match(body, domain="exampletours.fr"):
+            return website_match(row,[dict(url="https://"+domain+"/mentions-legales",text=body)])
+        legal="Éditeur du site : Example Tours. Siège social à Nice."
+        self.assertFalse(match(legal)[2])
+        self.assertIsNone(match(legal.replace('Nice','Paris')))
+        self.assertIsNone(match(legal,'exampletours.other.fr'))
+        self.assertIsNone(match(legal+' SIREN 987654321'))
+        self.assertIsNone(match(legal+' SIRET 1234567890'))
+        self.assertTrue(match("Example Tours siège social Nice SIRET : 123 456 789 000 10")[2])
+        self.assertIsNone(match("Éditeur du site : Other. Client Example Tours SIREN 123456789"))
+
+    def test_daily_migration(self):
+        from limits import daily_limit,transaction
+        self.assertEqual(daily_limit({}),30)
+        self.assertEqual(daily_limit(dict(DAILY_COMPANIES=10)),30)
+        self.assertEqual(daily_limit(dict(DAILY_COMPANIES=10,DAILY_RESEARCH_LIMIT=10)),10)
+        with tempfile.TemporaryDirectory() as d:
+            config=dict(DATABASE_URL=d+'/test.db',DAILY_COMPANIES=10,EXA_API_KEY='x',GEMINI_API_KEY='y')
+            with transaction(config['DATABASE_URL']) as (_,put):
+                put('companies',29)
+            with patch('backend.search',return_value=[]):
+                research([sample()],config,lambda _:None)
+                with self.assertRaises(Limit):
+                    research([dict(sample(),SIREN='222222222')],config,lambda _:None)
