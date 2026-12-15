@@ -55,7 +55,7 @@ def research(rows,visitor,settings,log):
     result=[r for r in cached if r]
     log(f'{len(result)} cached · {len(todo)} new')
     if todo:
-        fresh=backend.run(todo,settings['EXA_API_KEY'],settings['OPENAI_API_KEY'],log)
+        fresh=backend.run(todo,settings['EXA_API_KEY'],settings['GEMINI_API_KEY'],log)
         with transaction(db) as (_,put):
             for r in fresh:
                 if r.get('Priority'):
