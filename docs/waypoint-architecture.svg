@@ -5,7 +5,7 @@
 <path d="M667 128L826 48 961 128" fill="#679d9e"/><path d="M780 71L826 48 866 72 826 60 817 69 810 63" fill="#f3faf9"/>
 <path d="M790 128L930 79 1040 115V128" fill="#23867e"/><path d="M894 128L1040 69V128" fill="#14535b"/>
 <path d="M637 97Q703 8 790 31" fill="none" stroke="#90d8cc" stroke-width="2.5" stroke-dasharray="6 7"/><path d="M780 14L822 34 776 45 787 32 808 33 787 28Z" fill="#fff"/>
-<g font-family="Arial, Liberation Sans, sans-serif" fill="#132f43"><text x="40" y="42" font-size="16" font-weight="700" fill="#92e2d2">WAYPOINT   /   ARCHITECTURE</text><text x="39" y="94" font-size="40" font-weight="700" fill="white">How Waypoint works</text><text x="32" y="174" font-size="17" font-weight="700" fill="#09685f">INTERFACE AND STORAGE</text>
+<g font-family="Arial, Liberation Sans, sans-serif" fill="#132f43"><text x="40" y="29" font-size="16" font-weight="700" fill="#92e2d2">WAYPOINT   /   ARCHITECTURE</text><text x="39" y="74" font-size="38" font-weight="700" fill="white">How Waypoint works</text><text x="40" y="108" font-size="20" fill="#ffd28c">Discover leads. Identify opportunities. Start conversations.</text><text x="32" y="174" font-size="17" font-weight="700" fill="#09685f">INTERFACE AND STORAGE</text>
 <text x="364" y="174" font-size="17" font-weight="700" fill="#09685f">APPLICATION</text>
 <text x="706" y="174" font-size="17" font-weight="700" fill="#09685f">EXTERNAL SERVICES</text>
 <rect x="32" y="198" width="264" height="188" rx="16" fill="#ffffff" stroke="#c9dfdd" stroke-width="1.5"/>
