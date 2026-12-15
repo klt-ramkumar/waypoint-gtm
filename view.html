@@ -62,9 +62,11 @@ function render(){
  const a=st(r),can=allowed(r),assessed=!!r.Priority;
  const tabs=assessed?['Opportunity','Evidence & score','Review notes']:['Website check'];
  let body='';
- if(!assessed)body=`<h3>Website verification deferred</h3><p>${esc(r['Review note'])}</p><p class="warn">No score or pitch generated.</p>`;
+ if(!assessed)body=`<h3>Website verification deferred</h3><p>${esc(r['Review note'])}</p><p class="warn">No score or pitch generated.</p>`+
+ (r.Candidates?.length ? `<h3>Candidate websites</h3><p>Unverified links. Use the live review panel above the report to confirm a site.</p>${r.Candidates.map((c,i)=>`<p>${link(c.url,(i+1)+'. '+c.domain)}<br>${esc(c.title)}</p>`).join('')}` : '');
  else if(tab===0){
  body=`<div class="row"><h3>${esc(r.Business_opportunity)}</h3><span class="pill">${esc(r.Service)}</span></div>
+ ${r['Match status']==='Confirmed by reviewer'?'<p class="warn">Website confirmed by reviewer · SIREN match unverified</p>':''}
  <p class="muted">Observed · ${esc(r.Observed)} &nbsp;${link(r.Service_evidence,'Source')}</p>
  <div class="pair">${box('Proposed MCP use',r.Proposed_MCP_use)}${box('Possible benefit',r.Potential_impact)}</div>
  <p><b>Measure</b> &nbsp;${esc(r.Test_metric)}</p>
@@ -117,7 +119,7 @@ function download(name,text,type){
 function csv(rows,name){
  if(!rows.length)return message('No matching records.');
  const clean=v=>{let s=String(v??'');if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
- const result=rows.map(r=>({...r,Decision:status(r),Reviewed_pitch:pitch(r),Notes:st(r).notes,Follow_up_date:st(r).date,Feedback:st(r).feedback,Updated:st(r).updated}));
+ const result=rows.map(r=>({...r,Candidates:(r.Candidates||[]).map(c=>c.url).join(' | '),Decision:status(r),Reviewed_pitch:pitch(r),Notes:st(r).notes,Follow_up_date:st(r).date,Feedback:st(r).feedback,Updated:st(r).updated}));
  const cols=[...new Set(result.flatMap(r=>Object.keys(r)))];
  download(name,'\ufeff'+[cols,...result.map(r=>cols.map(c=>r[c]))].map(row=>row.map(clean).join(',')).join('\r\n'),'text/csv;charset=utf-8')
 }
