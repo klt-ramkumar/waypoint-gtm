@@ -10,7 +10,7 @@ try:
     settings=st.secrets.to_dict()
 except FileNotFoundError:
     settings={}
-enabled=all(settings.get(k) for k in ('EXA_API_KEY','GEMINI_API_KEY','DATABASE_URL','VISITOR_SALT'))
+enabled=all(settings.get(k) for k in ('EXA_API_KEY','GEMINI_API_KEY','DATABASE_URL'))
 a,b=st.columns([3,2])
 a.subheader("France  /  Travel research")
 mode=b.segmented_control("Workspace",["Pilot","Company lookup","Full research"],default="Pilot",label_visibility="collapsed") or 'Pilot'
@@ -20,10 +20,10 @@ if mode=='Pilot':
 else:
     full=mode=='Full research'
     if full and not enabled:
-        st.info("Full research needs Exa, Gemini and database settings from the app owner. Try Company lookup for live French register data or Pilot for 80 sample records.")
+        st.info("Full research needs the Exa key, Gemini key and database URL. Try Company lookup for live French register data or Pilot for 80 sample records.")
     else:
         sectors={'All travel & tourism':'All',**{v:k for k,v in backend.SECTORS.items()}}
-        st.caption("Up to 5 companies per run · 3 runs per network daily · public evidence only" if full else "Live French register · no paid services · includes registration details only")
+        st.caption("Up to 5 companies per run · shared daily allowance · public evidence only" if full else "Live French register · no paid services · includes registration details only")
         with st.form('selection'+mode):
             left,mid,right=st.columns([3,1,1],vertical_alignment="bottom")
             sector=left.selectbox('Industry',list(sectors))
@@ -35,7 +35,7 @@ else:
             try:
                 rows=backend.companies(n,sectors[sector],info.text)
                 if full:
-                    rows=research(rows,st.context.ip_address or 'shared',settings,info.text)
+                    rows=research(rows,settings,info.text)
                 st.session_state[mode]=backend.render(rows)
                 info.success(f'{len(rows)} of {n} requested records returned. Review the evidence before outreach.')
             except Limit as e:
