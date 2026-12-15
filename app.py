@@ -10,7 +10,7 @@ try:
     settings=st.secrets.to_dict()
 except FileNotFoundError:
     settings={}
-enabled=all(settings.get(k) for k in ('EXA_API_KEY','OPENAI_API_KEY','DATABASE_URL','VISITOR_SALT'))
+enabled=all(settings.get(k) for k in ('EXA_API_KEY','GEMINI_API_KEY','DATABASE_URL','VISITOR_SALT'))
 a,b=st.columns([3,2])
 a.subheader("France  /  Travel research")
 mode=b.segmented_control("Workspace",["Pilot","Company lookup","Full research"],default="Pilot",label_visibility="collapsed") or 'Pilot'
@@ -20,7 +20,7 @@ if mode=='Pilot':
 else:
     full=mode=='Full research'
     if full and not enabled:
-        st.info("Full research is waiting for server credentials. Try Company lookup for live French register data or Pilot for 80 sample records.")
+        st.info("Full research needs Exa, Gemini and database settings from the app owner. Try Company lookup for live French register data or Pilot for 80 sample records.")
     else:
         sectors={'All travel & tourism':'All',**{v:k for k,v in backend.SECTORS.items()}}
         st.caption("Up to 5 companies per run · 3 runs per network daily · public evidence only" if full else "Live French register · no paid services · includes registration details only")
