@@ -1,7 +1,7 @@
 """Waypoint | France travel sales research."""
 import streamlit as st
 import streamlit.components.v1 as components
-import backend
+import backend, limits, uuid
 from limits import research, Limit
 
 st.set_page_config(page_title="Waypoint · France",page_icon="🧭",layout="wide")
@@ -57,6 +57,9 @@ else:
             go=right.form_submit_button("Run Analysis",type="primary",use_container_width=True)
         if go:
             st.session_state.pop(mode,None)
+            if full:
+                st.session_state.pop('review_rows',None)
+                st.session_state.pop('review_done',None)
             info=st.empty()
             stage='French register lookup'
             def progress(message):
@@ -79,12 +82,57 @@ else:
                     config=dict(settings,DATABASE_URL=database_url(settings['DATABASE_URL']))
                     rows=research(rows,config,progress)
                 stage='report generation'
-                st.session_state[mode]=backend.render(rows)
+                stamp=uuid.uuid4().hex[:12]
+                st.session_state[mode]=backend.render(rows,stamp)
+                if full:
+                    st.session_state.review_rows=rows
+                    st.session_state.review_stamp=stamp
                 (info.success if len(rows)==n else info.warning)(summary+' Review the evidence before outreach.')
             except Limit as e:
                 info.warning(str(e))
             except Exception as exc:
                 info.error(safe_failure(stage,exc))
+        if full and st.session_state.get('review_rows'):
+            rows=st.session_state.review_rows
+            waiting=[r for r in rows if r.get('Candidates') and not r.get('Priority')]
+            if waiting:
+                st.subheader('Review candidate websites')
+                st.caption('Open the links and check the company name, address and SIREN in the legal notice. Skip directories and unrelated pages. Only confirm a site you trust.')
+            for row in waiting:
+                sid=row['SIREN']
+                with st.container(border=True):
+                    st.text(row['Company'])
+                    st.caption(f"{row['HQ municipality']} · SIREN {sid}")
+                    st.link_button('Compare government record',row['Government source'])
+                    sites=row['Candidates']
+                    labels=[]
+                    for i,site in enumerate(sites,1):
+                        label=f"{i}. {site['domain']}"
+                        labels.append(label)
+                        col,detail=st.columns([1,2])
+                        col.link_button(label, site['url'], use_container_width=True)
+                        detail.text(site.get('title') or site['domain'])
+                        detail.caption(site['url'][:160])
+                    batch=st.session_state.review_stamp
+                    chosen=st.selectbox('Which website is official?', ['None confirmed · keep deferred']+labels, key=f'select-{batch}-{sid}')
+                    st.caption('One follow-up per company per UTC day. Confirmation applies to this review. No email will be sent.')
+                    if st.button('Confirm and continue',key=f'continue-{batch}-{sid}',disabled=chosen not in labels,type='primary'):
+                        status=st.empty()
+                        try:
+                            config=dict(settings,DATABASE_URL=database_url(settings['DATABASE_URL']))
+                            selected=sites[labels.index(chosen)]['url']
+                            updated=limits.continue_review(rows,sid,selected,config,status.text)
+                            st.session_state[mode]=backend.render(updated,batch)
+                            st.session_state.review_rows=updated
+                            st.session_state.review_done=sid
+                            st.rerun()
+                        except Limit as e:
+                            status.warning(str(e))
+                        except Exception as exc:
+                            status.error(safe_failure('website follow-up',exc))
+            if st.session_state.get('review_done'):
+                item=next(r for r in rows if r['SIREN']==st.session_state.review_done)
+                st.info(f"Reviewed site · {backend.host(item['Website'])} · {item.get('Priority','Incomplete')} · See the report below.")
         html=st.session_state.get(mode)
 if html:
     components.html(html,height=1020,scrolling=True)
