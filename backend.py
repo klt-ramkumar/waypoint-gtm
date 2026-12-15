@@ -1,5 +1,6 @@
 """Waypoint France. Standard library only, Python 3.10+."""
 
+import unicodedata
 import datetime as dt, json, re, time, uuid
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -56,7 +57,7 @@ def api(url, body=None, headers=None):
             time.sleep(2**attempt)
 
 
-def companies(n, sector="All", log=print, *, stats=None):
+def companies(n, sector="All", log=print, *, stats=None, assess=None):
     if stats is None:
         stats = {}
     stats.update(blocked=0, unknown=0, errors=0)
@@ -68,8 +69,10 @@ def companies(n, sector="All", log=print, *, stats=None):
     ]
     seen = set()
     rows = []
+    missing = 0
     for i, (c, g) in enumerate(cells):
         need = n // len(cells) + int(i < n % len(cells))
+        need += missing
         if not need:
             continue
         log(f"French register · {c} · {g} · target {need}")
@@ -137,11 +140,19 @@ def companies(n, sector="All", log=print, *, stats=None):
                         "Website": "",
                     }
                 )
+                if assess:
+                    candidate = assess(rows.pop())
+                    if stats.get("stop"):
+                        return rows
+                    if candidate is None:
+                        continue
+                    rows.append(candidate)
                 need -= 1
                 if not need:
                     break
             if not need or len(result) < 25:
                 break
+        missing = need if assess else 0
         if need:
             log(f"Shortfall · {c} {g} · {need}")
     if not rows and stats["errors"]:
@@ -243,36 +254,64 @@ def candidate_sites(pages):
     return list(links.values())
 
 
-def pending(r, pages, exa):
-    r["Review note"] = "Open the candidate links and compare the legal notice with the registration number. Confirm a website above this report to start research."
-    r["Match status"] = "Awaiting website review"
-    r["Candidates"] = candidate_sites(pages)
-    try:
-        brand = r["Company"].split("(")[0].strip()
-        extra = search(exa, f'{brand} {r["HQ municipality"]} {r["Industry"]} site officiel réservation')
-        r["Candidates"] = candidate_sites(extra + pages)
-    except (RuntimeError, PermissionError, KeyError, ValueError):
-        r["Review note"] += " Additional website search unavailable."
-    if not r["Candidates"]:
-        r["Review note"] += " No candidate links returned."
+
+def normalize(value):
+    plain = unicodedata.normalize("NFKD", value.casefold()).encode("ascii","ignore").decode()
+    return " ".join(re.findall("[a-z0-9]+", plain))
+
+
+def publisher_site(row, pages):
+    """Require a publisher statement tying this company to the legal page."""
+    name = normalize(row["Company"].split("(")[0])
+    sid = row["SIREN"]
+    if len(name.replace(" ", "")) < 3 or not re.fullmatch(r"[0-9]{9}", sid):
+        return None
+    number = r"\b" + " ?".join([sid[:3],sid[3:6],sid[6:]]) + r"\b"
+    matches = {}
+    for page in pages:
+        if not candidate_sites([page]):
+            continue
+        url = page["url"]
+        domain = host(url)
+        if re.search(r"(^|\.)(gouv\.fr|pappers\.fr|societe\.com|verif\.com|infogreffe\.fr|pagesjaunes\.fr|entreprises\.lefigaro\.fr|linkedin\.com|manageo\.fr|kompass\.com|annuaire\.fr|wikipedia\.org)$",domain):
+            continue
+        text = normalize(page.get("text") or "")
+        legal = normalize(urlsplit(url).path + " " + page.get("title",""))
+        if not re.search(r"\b(mentions legales|informations legales|legal notice|impressum|editeur du site)\b",legal+" "+text[:450]):
+            continue
+        publisher = (r"\b(?:editeur(?: du (?:present )?site)?|(?:site |site internet )?(?:edite|exploite|publie) par|"
+                     r"propriete (?:exclusive )?de|site publisher|published by) "
+                     r"(?:(?:est|la|societe|sas|sarl|sa|sasu|le|groupe) ){0,5}"+re.escape(name)+r"\b")
+        for m in re.finditer(publisher,text):
+            context = text[m.end():m.end()+500]
+            context = re.split(r"\b(?:hebergeur|hebergement|autre societe|webmaster|prestataire|conception|directeur de publication|partenaire)\b",context)[0]
+            hit = re.search(number,context)
+            if hit and re.search(r"\b(?:siren|rcs|registre du commerce|immatriculee?|registration number)\b",context[:hit.start()]):
+                if not re.search(r"\b[0-9]{3} ?[0-9]{3} ?[0-9]{3}\b",context[:hit.start()]):
+                    matches.setdefault(domain,url)
+    return next(iter(matches.values())) if len(matches)==1 else None
 
 
 def inspect(r, exa, llm):
-    name = r["Company"]
-    s = r["SIREN"]
-    pages = search(
-        exa, f'{name} {r["HQ municipality"]} "{s}" mentions légales site officiel'
-    )
-    # A SIREN anywhere on a page does not prove that the publisher is the operator.
-    pending(r, pages, exa)
+    sid = r["SIREN"]
+    name = r["Company"].split("(")[0].strip()
+    pages = search(exa, f'{name} "{sid}" mentions légales éditeur du site')
+    if not publisher_site(r,pages):
+        spaced = " ".join([sid[:3],sid[3:6],sid[6:]])
+        pages += search(exa, f'{name} "{spaced}" RCS mentions légales site officiel')
+    url = publisher_site(r,pages)
+    if not url:
+        r["Match status"] = "Unconfirmed"
+        return
+    investigate(r, exa, llm, url)
 
 
-def investigate(r, exa, llm, selected_url, manual=True):
+def investigate(r, exa, llm, selected_url):
     name = r["Company"]
     domain = host(selected_url)
     r.update(Website=selected_url, **{
-        "Evidence link": selected_url, "Match status": "Confirmed by reviewer",
-        "Review note": "Reviewer selected this website. SIREN match unverified.",
+        "Evidence link": selected_url, "Match status": "Automatic publisher match",
+        "Review note": "Legal notice matched the publisher name and exact SIREN. Check the linked source before outreach.",
     })
     services = search(
         exa, f"{name} réservation disponibilité tarifs dates devis offres", domain
@@ -343,7 +382,7 @@ def investigate(r, exa, llm, selected_url, manual=True):
     )
 
 
-def run(rows, exa, llm, log=print, *, selected=None):
+def run(rows, exa, llm, log=print):
     ready = []
     deferred = []
     for i, r in enumerate(rows, 1):
@@ -359,26 +398,11 @@ def run(rows, exa, llm, log=print, *, selected=None):
             )
             deferred.append(r)
             continue
-        try:
-            if selected is None:
-                inspect(r, exa, llm)
-            else:
-                if len(rows) != 1 or selected not in [c["url"] for c in candidate_sites(r.get("Candidates", []))]:
-                    raise ValueError("Select one of the returned websites.")
-                investigate(r, exa, llm, selected, manual=True)
-                r.pop("Candidates", None)
-            if "Registry_result" in r:
-                ready.append(r)
-                continue
-        except PermissionError:
-            raise
-        except Exception as e:
-            if selected:
-                r["Review note"] = "The website was selected, but the service or MCP check failed. Retry above using the same link."
-            else:
-                r["Review note"] = "Website search failed. Try the search again later."
-            log(r["Review note"])
-        deferred.append(r)
+        inspect(r, exa, llm)
+        if "Registry_result" in r:
+            ready.append(r)
+        else:
+            deferred.append(r)
     out = score(ready) if ready else []
     for r in out:
         r.update(Priority=r["Queue"], Previous_score=r["Score"], Draft_pitch="")
