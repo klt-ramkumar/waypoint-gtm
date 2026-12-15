@@ -48,7 +48,7 @@ else:
         st.info("Full research needs the Exa key, Gemini key and database URL. Try Company lookup for live French register data or Pilot for 80 sample records.")
     else:
         sectors={'All travel & tourism':'All',**{v:k for k,v in backend.SECTORS.items()}}
-        st.caption("1–5 companies per run · shared daily allowance · public evidence only" if full else "Live French register · no paid services · includes registration details only")
+        st.caption("Find websites → Confirm a site → Research services and MCP" if full else "Live French register · no paid services · includes registration details only")
         st.caption('Only companies with an explicit false objection flag qualify. Blocked and unknown records are skipped automatically.')
         with st.form('selection'+mode):
             left,mid,right=st.columns([3,1,1],vertical_alignment="bottom")
@@ -96,7 +96,7 @@ else:
             rows=st.session_state.review_rows
             waiting=[r for r in rows if r.get('Candidates') and not r.get('Priority')]
             if waiting:
-                st.subheader('Review candidate websites')
+                st.subheader('Choose a website to continue')
                 st.caption('Open the links and check the company name, address and SIREN in the legal notice. Skip directories and unrelated pages. Only confirm a site you trust.')
             for row in waiting:
                 sid=row['SIREN']
@@ -104,6 +104,8 @@ else:
                     st.text(row['Company'])
                     st.caption(f"{row['HQ municipality']} · SIREN {sid}")
                     st.link_button('Compare government record',row['Government source'])
+                    if row.get('Match status')=='Confirmed by reviewer':
+                        st.warning(row['Review note'])
                     sites=row['Candidates']
                     labels=[]
                     for i,site in enumerate(sites,1):
@@ -115,8 +117,10 @@ else:
                         detail.caption(site['url'][:160])
                     batch=st.session_state.review_stamp
                     chosen=st.selectbox('Which website is official?', ['None confirmed · keep deferred']+labels, key=f'select-{batch}-{sid}')
-                    st.caption('One follow-up per company per UTC day. Confirmation applies to this review. No email will be sent.')
-                    if st.button('Confirm and continue',key=f'continue-{batch}-{sid}',disabled=chosen not in labels,type='primary'):
+                    st.caption('Opening a link does not start research. Select its number, then confirm. No email will be sent.')
+                    if row.get('Retry exhausted'):
+                        continue
+                    if st.button('Retry research' if row.get('Match status')=='Confirmed by reviewer' else 'Confirm and continue',key=f'continue-{batch}-{sid}',disabled=chosen not in labels,type='primary'):
                         status=st.empty()
                         try:
                             config=dict(settings,DATABASE_URL=database_url(settings['DATABASE_URL']))
@@ -132,7 +136,7 @@ else:
                             status.error(safe_failure('website follow-up',exc))
             if st.session_state.get('review_done'):
                 item=next(r for r in rows if r['SIREN']==st.session_state.review_done)
-                st.info(f"Reviewed site · {backend.host(item['Website'])} · {item.get('Priority','Incomplete')} · See the report below.")
+                if item.get('Priority'): st.info(f"Reviewed site · {backend.host(item['Website'])} · {item.get('Priority','Incomplete')} · See the report below.")
         html=st.session_state.get(mode)
 if html:
     components.html(html,height=1020,scrolling=True)
