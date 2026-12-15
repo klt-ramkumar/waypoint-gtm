@@ -260,50 +260,84 @@ def normalize(value):
     return " ".join(re.findall("[a-z0-9]+", plain))
 
 
-def publisher_site(row, pages):
-    """Require a publisher statement tying this company to the legal page."""
+def website_match(row, pages):
+    """High confidence requires independent signals on a single legal page."""
     name = normalize(row["Company"].split("(")[0])
+    city = normalize(row.get("HQ municipality") or "")
     sid = row["SIREN"]
-    if len(name.replace(" ", "")) < 3 or not re.fullmatch(r"[0-9]{9}", sid):
+    compact = name.replace(" ", "")
+    if len(compact) < 3 or not re.fullmatch(r"[0-9]{9}", sid):
         return None
-    number = r"\b" + " ?".join([sid[:3],sid[3:6],sid[6:]]) + r"\b"
-    matches = {}
+    label = r"\b(?:siren|siret|r c s|rcs|registre du commerce|immatriculee?|registration number)\b"
+    digits = r"\b[0-9]{3} ?[0-9]{3} ?[0-9]{3}(?: ?[0-9]{3} ?[0-9]{2})?\b"
+    publisher = (r"\b(?:editeur(?: du (?:present )?site)?|(?:edite|exploite|publie) par|"
+                 r"propriete (?:exclusive )?de|site publisher|published by) "
+                 r"(?:(?:est|la|societe|sas|sarl|sa|sasu|le|groupe) ){0,5}")
+    matches, conflicts = {}, set()
     for page in pages:
         if not candidate_sites([page]):
             continue
         url = page["url"]
         domain = host(url)
-        if re.search(r"(^|\.)(gouv\.fr|pappers\.fr|societe\.com|verif\.com|infogreffe\.fr|pagesjaunes\.fr|entreprises\.lefigaro\.fr|linkedin\.com|manageo\.fr|kompass\.com|annuaire\.fr|wikipedia\.org)$",domain):
+        if re.search(r"(^|\.)(gouv\.fr|pappers\.fr|societe\.com|verif\.com|infogreffe\.fr|pagesjaunes\.fr|entreprises\.lefigaro\.fr|linkedin\.com|manageo\.fr|kompass\.com|annuaire\.fr|wikipedia\.org|facebook\.com|tripadvisor\.fr)$",domain):
             continue
         text = normalize(page.get("text") or "")
-        legal = normalize(urlsplit(url).path + " " + page.get("title",""))
-        if not re.search(r"\b(mentions legales|informations legales|legal notice|impressum|editeur du site)\b",legal+" "+text[:450]):
+        legal = normalize(urlsplit(url).path + " " + (page.get("title") or ""))
+        if not re.search(r"\b(mentions? legales?|informations legales|legal notices?|impressum|editeur du site)\b",legal+" "+text[:450]):
             continue
-        publisher = (r"\b(?:editeur(?: du (?:present )?site)?|(?:site |site internet )?(?:edite|exploite|publie) par|"
-                     r"propriete (?:exclusive )?de|site publisher|published by) "
-                     r"(?:(?:est|la|societe|sas|sarl|sa|sasu|le|groupe) ){0,5}"+re.escape(name)+r"\b")
-        for m in re.finditer(publisher,text):
-            context = text[m.end():m.end()+500]
-            context = re.split(r"\b(?:hebergeur|hebergement|autre societe|webmaster|prestataire|conception|directeur de publication|partenaire)\b",context)[0]
-            hit = re.search(number,context)
-            if hit and re.search(r"\b(?:siren|rcs|registre du commerce|immatriculee?|registration number)\b",context[:hit.start()]):
-                if not re.search(r"\b[0-9]{3} ?[0-9]{3} ?[0-9]{3}\b",context[:hit.start()]):
-                    matches.setdefault(domain,url)
-    return next(iter(matches.values())) if len(matches)==1 else None
+        owner = re.split(r"\b(?:hebergeur|hebergement|autre societe|webmaster|prestataire|conception|partenaire)\b",text)[0]
+        ids = set()
+        for m in re.finditer(label,owner):
+            reg = re.search(digits,owner[m.end():m.end()+140])
+            if reg:
+                raw = reg.group().replace(" ","")
+                if m.group()=="siret" and len(raw)!=14:
+                    conflicts.add(domain)
+                ids.add(raw[:9])
+        if ids - {sid}:
+            conflicts.add(domain)
+            continue
+        named = r"\b"+re.escape(name)+r"\b"
+        published = bool(re.search(publisher+named,owner))
+        if not published and re.search(r"\b(?:editeur du site|site edite par|site exploite par|published by)\b",owner):
+            conflicts.add(domain)
+            continue
+        # Compare the registrable label, not a subdomain or an arbitrary substring.
+        parts = domain.split(".")
+        root = parts[-3] if len(parts)>2 and ".".join(parts[-2:]) in ("co.uk","com.fr","com.au") else parts[-2]
+        brand = len(compact)>=5 and root.replace("-","")==compact
+        for match in re.finditer(named,owner):
+            section = owner[match.start():match.end()+650]
+            hq = bool(city and re.search(r"\bsiege social\b",section) and re.search(r"\b"+re.escape(city)+r"\b",section))
+            reg_match = sid in ids and re.search(r"\b"+" ?".join([sid[:3],sid[3:6],sid[6:]])+r"(?: ?[0-9]{3} ?[0-9]{2})?\b",section)
+            if reg_match and (published or brand or hq):
+                reason = "Legal name and registration number match, supported by " + ("publisher wording" if published else "the domain" if brand else "the registered city")
+                matches[domain] = (url,reason,True)
+            elif not ids and not re.search(label,owner) and brand and hq and published:
+                matches.setdefault(domain,(url,"Publisher name, domain and registered city match. Registration number unavailable",False))
+    valid = [item for key,item in matches.items() if key not in conflicts]
+    return valid[0] if len(valid)==1 else None
+
+
+def publisher_site(row, pages):
+    match = website_match(row,pages)
+    return match[0] if match else None
 
 
 def inspect(r, exa, llm):
     sid = r["SIREN"]
     name = r["Company"].split("(")[0].strip()
     pages = search(exa, f'{name} "{sid}" mentions légales éditeur du site')
-    if not publisher_site(r,pages):
-        spaced = " ".join([sid[:3],sid[3:6],sid[6:]])
-        pages += search(exa, f'{name} "{spaced}" RCS mentions légales site officiel')
-    url = publisher_site(r,pages)
-    if not url:
+    match = website_match(r,pages)
+    if not match or not match[2]:
+        pages += search(exa, f'{name} {r["HQ municipality"]} site officiel mentions légales siège social SIRET RCS')
+        match = website_match(r,pages)
+    if not match:
         r["Match status"] = "Unconfirmed"
         return
-    investigate(r, exa, llm, url)
+    r["Website confidence"] = "High"
+    r["Review note"] = match[1]+". Check the linked source before outreach."
+    investigate(r, exa, llm, match[0])
 
 
 def investigate(r, exa, llm, selected_url):
@@ -311,7 +345,6 @@ def investigate(r, exa, llm, selected_url):
     domain = host(selected_url)
     r.update(Website=selected_url, **{
         "Evidence link": selected_url, "Match status": "Automatic publisher match",
-        "Review note": "Legal notice matched the publisher name and exact SIREN. Check the linked source before outreach.",
     })
     services = search(
         exa, f"{name} réservation disponibilité tarifs dates devis offres", domain
