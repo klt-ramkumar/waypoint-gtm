@@ -104,6 +104,8 @@ else:
             except Exception as exc:
                 info.error(safe_failure(stage,exc))
         html=st.session_state.get(mode)
+if not html:
+    st.caption("Discover leads. Identify opportunities. Start conversations.")
 if html:
     components.html(html,height=1020,scrolling=True)
     st.download_button("Download original report",html,"Waypoint.html","text/html")
