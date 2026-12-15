@@ -51,7 +51,7 @@ Use **Save a copy** to keep your reviewed report locally. Downloaded reports ret
 ## How the research works
 
 - **Company selection.** The [French company search API](https://recherche-entreprises.api.gouv.fr/) supplies registration details. Both live modes require the commercial objection flag to be explicitly false. Missing, ambiguous and positive flags are skipped. The search checks up to five pages per industry and size group to fill the batch.
-- **Website evidence.** Exa searches for legal notices. Python looks for a publisher statement with the registered name and exact nine-digit SIREN, filters common directories and rejects conflicting domain matches in the results examined. Exa then searches the matched domain. This heuristic can miss genuine sites or accept misleading evidence. Gemini classifies the customer task. Python checks that the quoted passage appears in the retrieved text. Reviewers should still inspect the source and confirm that the service belongs to the legal entity.
+- **Website evidence.** Exa searches for legal notices. Python checks the legal name and registration number (SIREN or the first nine digits of a SIRET) alongside publisher wording, the domain or headquarters city. Where registration details are absent, it requires the publisher name, matching domain and registered city together. It filters common directories and skips conflicting matches. High confidence is a rule-based judgment, not a probability. Exa then searches the matched domain. This heuristic can miss genuine sites or accept misleading evidence. Gemini classifies the customer task. Python checks that the quoted passage appears in the retrieved text. Reviewers should still inspect the source and confirm that the service belongs to the legal entity.
 - **MCP checks.** Waypoint searches the [official registry](https://registry.modelcontextprotocol.io/) by keyword and checks public web results. A match needs publisher verification. An empty search cannot rule out an existing integration.
 - **Scoring.** Self-service earns 5 points, enquiry 3 and catalogue 2. A specific detail such as dates, price or availability adds 3 points, otherwise a general action adds 1. Multiply the total by 10/8. Missing required evidence or an unclassified service leaves the score blank. Company size never affects the score.
 - **Draft review.** Shared domains, uncertain regional scope, possible MCP matches or incomplete evidence can hold a draft. A run can legitimately produce zero pitches.
@@ -81,14 +81,14 @@ Put this folder's contents in a GitHub repository, including .streamlit/config.t
 EXA_API_KEY = "replace privately"
 GEMINI_API_KEY = "replace privately"
 DATABASE_URL = "postgresql://user:password@host/dbname?sslmode=require"
-DAILY_COMPANIES = 10
+DAILY_RESEARCH_LIMIT = 30
 ```
 
 Use a dedicated PostgreSQL database with permission to create tables. For local trials only, DATABASE_URL can be "waypoint.db" to use SQLite. Local files can disappear on cloud restarts. Test with one company before sharing. Live research uses Gemini 3.1 Flash-Lite and sends company info and public page excerpts to API providers.
 
 ## Usage limits and storage
 
-Full research accepts 1–5 companies. All visitors share the daily limit. The database reserves a global daily company allowance before paid requests, including failed attempts. Each run considers up to three additional eligible records beyond the requested count. Each uncached check consumes one daily slot even if no site matches. Unconfirmed records use up to two Exa searches and no Gemini calls. A matched company uses up to four Exa searches and two Gemini calls in total. Configure provider limits separately. Cached assessments are reused until UTC midnight. Old rows are removed on the next transaction. No personal notes enter the research cache.
+Full research accepts 1–5 companies. All visitors share 30 new checks per UTC day by default. The former DAILY_COMPANIES preset of 10 migrates to 30. Set DAILY_RESEARCH_LIMIT explicitly to override it. Usage already recorded today still counts. The database reserves a global daily company allowance before paid requests, including failed attempts. Each run considers up to three additional eligible records beyond the requested count. Each uncached check consumes one daily slot even if no site matches. Unconfirmed records use up to two Exa searches and no Gemini calls. A matched company uses up to four Exa searches and two Gemini calls in total. Configure provider limits separately. Cached assessments are reused until UTC midnight. Old rows are removed on the next transaction. No personal notes enter the research cache.
 
 The daily cache includes unconfirmed matches. A batch may return fewer companies than requested when the register, replacement allowance or daily quota runs out. Provider errors stop the run and preserve completed rows.
 
