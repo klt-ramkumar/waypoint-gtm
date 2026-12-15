@@ -163,7 +163,7 @@ def search(key, q, domain=None):
     if domain:
         body["includeDomains"] = [domain]
     return [
-        dict(url=x["url"], text=x.get("text") or "")
+        dict(url=x["url"], text=x.get("text") or "", title=x.get("title") or "")
         for x in api("https://api.exa.ai/search", body, {"x-api-key": key})["results"]
         if x["url"].startswith("https://")
         and host(x["url"])
@@ -208,6 +208,38 @@ def pick(pages, i):
     return pages[i]
 
 
+def candidate_sites(pages):
+    links = {}
+    for page in pages:
+        url = page["url"]
+        try:
+            parsed = urlsplit(url)
+            domain = host(url)
+            if (parsed.scheme != "https" or parsed.username is not None
+                    or parsed.port not in (None, 443) or chr(92) in url
+                    or not re.fullmatch(r"[a-z0-9.-]+[.][a-z]{2,}", domain or "")
+                    or any(c.isspace() or ord(c)<32 for c in url)):
+                continue
+        except ValueError:
+            continue
+        links.setdefault(url, {"url": url, "domain": domain, "title": page.get("title","")[:115]})
+    return list(links.values())
+
+
+def pending(r, pages, exa):
+    r["Review note"] = "Automatic verification could not confirm the website operator. Check the legal notice and registration number."
+    r["Match status"] = "Awaiting website review"
+    r["Candidates"] = candidate_sites(pages)
+    try:
+        brand = r["Company"].split("(")[0].strip()
+        extra = search(exa, f'{brand} {r["HQ municipality"]} {r["Industry"]} site officiel réservation')
+        r["Candidates"] = candidate_sites(extra + pages)
+    except (RuntimeError, PermissionError, KeyError, ValueError):
+        r["Review note"] += " Additional website search unavailable."
+    if not r["Candidates"]:
+        r["Review note"] += " No candidate links returned."
+
+
 def inspect(r, exa, llm):
     name = r["Company"]
     s = r["SIREN"]
@@ -223,22 +255,31 @@ def inspect(r, exa, llm):
         if re.search(r"(?<!\d)" + r"[\s.\-]*".join(s) + r"(?!\d)", p["text"])
     ]
     if not matches:
-        return
+        return pending(r, pages, exa)
+    r["Candidates"] = candidate_sites(pages)
     choice = ai(
         llm,
         'Select the first-party legal notice naming the company as site operator. Reject directories, vendors, unrelated entities and uncertain matches. Return {"index": zero-based integer or -1}.',
         [name, s, matches],
     )
     if choice.get("index") == -1:
-        return
+        return pending(r, pages, exa)
     legal = pick(matches, choice["index"])
-    domain = host(legal["url"])
+    if not candidate_sites([legal]):
+        return pending(r, pages, exa)
+    r.pop("Candidates", None)
+    investigate(r, exa, llm, legal["url"])
+
+
+def investigate(r, exa, llm, selected_url, manual=False):
+    name = r["Company"]
+    domain = host(selected_url)
     r.update(
         Website="https://" + domain + "/",
         **{
-            "Evidence link": legal["url"],
-            "Match status": "SIREN evidence",
-            "Review note": "Verify the operator and service scope.",
+            "Evidence link": selected_url,
+            "Match status": "Confirmed by reviewer" if manual else "SIREN evidence",
+            "Review note": "Reviewer selected this website. SIREN match unverified." if manual else "Verify the operator and service scope.",
         },
     )
     services = search(
@@ -287,8 +328,8 @@ def inspect(r, exa, llm):
         Page=page,
         Service_evidence=page,
         Source_quote=quote,
-        Identity_source=legal["url"],
-        Identity_evidence=legal["url"],
+        Identity_source=selected_url,
+        Identity_evidence=selected_url,
         Scope="Website evidence only",
         Registry_link=url,
         Registry_terms=term,
@@ -310,7 +351,7 @@ def inspect(r, exa, llm):
     )
 
 
-def run(rows, exa, llm, log=print):
+def run(rows, exa, llm, log=print, *, selected=None):
     ready = []
     deferred = []
     for i, r in enumerate(rows, 1):
@@ -327,7 +368,13 @@ def run(rows, exa, llm, log=print):
             deferred.append(r)
             continue
         try:
-            inspect(r, exa, llm)
+            if selected is None:
+                inspect(r, exa, llm)
+            else:
+                if len(rows) != 1 or selected not in [c["url"] for c in candidate_sites(r.get("Candidates", []))]:
+                    raise ValueError("Select one of the returned websites.")
+                r.pop("Candidates", None)
+                investigate(r, exa, llm, selected, manual=True)
             if "Registry_result" in r:
                 ready.append(r)
                 continue
@@ -362,8 +409,8 @@ def run(rows, exa, llm, log=print):
     return out + deferred
 
 
-def render(rows):
-    stamp = uuid.uuid4().hex[:12]
+def render(rows, stamp=None):
+    stamp = stamp or uuid.uuid4().hex[:12]
     html = (
         (ROOT / "view.html")
         .read_text(encoding="utf8")
