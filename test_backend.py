@@ -28,7 +28,7 @@ def simulate(matches=None, quote="Select your dates"):
         b,
         "search",
         side_effect=[
-            [{"url": "https://example.org/legal", "text": "123 456 789"}],
+
             [{"url": "https://example.org/book", "text": "Select your dates"}],
             [],
         ],
@@ -38,7 +38,6 @@ def simulate(matches=None, quote="Select your dates"):
         b,
         "ai",
         side_effect=[
-            {"index": 0},
             {
                 "index": 0,
                 "quote": quote,
@@ -50,7 +49,10 @@ def simulate(matches=None, quote="Select your dates"):
             {"pitch": "Could we help?"},
         ],
     ):
-        return b.run(rows, "fake", "fake", lambda x: None)
+        url="https://example.org/legal"
+        rows[0]["Candidates"]=[{"url":url}]
+        return (b.run(rows[:1], "fake", "fake", lambda x: None, selected=url)
+                +b.run(rows[1:], "fake","fake",lambda x:None))
 
 
 class Tests(unittest.TestCase):
@@ -77,6 +79,18 @@ class Tests(unittest.TestCase):
 
 
 class GeminiTests(unittest.TestCase):
+    def test_wait_even_when_number_matches(self):
+        with patch.object(b,"search",return_value=[dict(url="https://example.org/legal",text="123 456 789")]),patch.object(b,"ai") as ai:
+            result=b.run([sample()],"x","y",lambda _:None)[0]
+            self.assertTrue(result["Candidates"])
+            ai.assert_not_called()
+
+    def test_one_element_array(self):
+        response={"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":'[{"pitch":"Check?"}]'}]}}]}
+        with patch.object(b,"api",return_value=response) as api:
+            self.assertEqual(b.ai("test","pitch",[],b.PITCH)["pitch"],"Check?")
+            self.assertEqual(api.call_args.args[1]["generationConfig"]["responseJsonSchema"]["required"],["pitch"])
+
     def test_request(self):
         candidate = {"finishReason": "STOP", "content": {"parts": [
             {"thought": True, "text": "skip"},
