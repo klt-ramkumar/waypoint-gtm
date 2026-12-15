@@ -7,7 +7,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Pilot opens the 80-company snapshot. Company lookup fetches French public company records without keys. Full research uses Exa and OpenAI and stays disabled until configured. Each completed run creates a dashboard. Use Save a copy inside the dashboard to keep reviewed pitches locally. No outreach is sent.
+Pilot opens the 80-company snapshot. Company lookup fetches French public company records without keys. Full research uses Exa and Google Gemini and stays disabled until configured. Each completed run creates a dashboard. Use Save a copy inside the dashboard to keep reviewed pitches locally. No outreach is sent.
 
 ## Deploy
 
@@ -15,13 +15,13 @@ Put this folder's contents in a GitHub repository, including .streamlit/config.t
 
 ```toml
 EXA_API_KEY = "replace privately"
-OPENAI_API_KEY = "replace privately"
+GEMINI_API_KEY = "replace privately"
 VISITOR_SALT = "replace with a long random secret"
 DATABASE_URL = "postgresql://user:password@host/dbname?sslmode=require"
 DAILY_COMPANIES = 10
 ```
 
-Use a dedicated PostgreSQL database with permission to create tables. For local trials only, DATABASE_URL can be "waypoint.db" to use SQLite. Local files can disappear on cloud restarts. Generate a salt with python -c "import secrets; print(secrets.token_hex(32))". Test with one company before sharing. Paid research uses gpt-4.1-mini and sends company info and public page excerpts to API providers.
+Use a dedicated PostgreSQL database with permission to create tables. For local trials only, DATABASE_URL can be "waypoint.db" to use SQLite. Local files can disappear on cloud restarts. Generate a salt with python -c "import secrets; print(secrets.token_hex(32))". Test with one company before sharing. Paid research uses Gemini 3.1 Flash-Lite and sends company info and public page excerpts to API providers.
 
 ## Limits and interpretation
 
